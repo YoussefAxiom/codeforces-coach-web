@@ -52,9 +52,12 @@ export function createStore(adapter) {
 
     async importRows(incomingRows) {
       const existing = await adapter.listSolved();
-      const { rows, added } = mergeSolved(existing, incomingRows);
-      const toWrite = rows.filter((row) => !existing.some((old) => old.problem_key === row.problem_key));
-      if (toWrite.length) await adapter.upsertSolved(toWrite);
+      const known = new Set(existing.map((row) => row.problem_key));
+      const { added } = mergeSolved(existing, incomingRows);
+      const toWrite = incomingRows.filter((row) => row?.problem_key && !known.has(row.problem_key));
+      const seen = new Set();
+      const unique = toWrite.filter((row) => (seen.has(row.problem_key) ? false : seen.add(row.problem_key)));
+      if (unique.length) await adapter.upsertSolved(unique);
       return { added };
     },
 
@@ -117,10 +120,12 @@ export function createMemoryAdapter(seed = {}) {
 export function parseProblemInput(raw) {
   const text = String(raw ?? "").trim();
   if (!text) return null;
-  const urlMatch = text.match(/problemset\/problem\/(\d+)\/([A-Za-z]\d?)/);
-  if (urlMatch) return { contest_id: Number(urlMatch[1]), problem_index: urlMatch[2].toUpperCase() };
+  const problemsetUrl = text.match(/problemset\/problem\/(\d+)\/([A-Za-z]\d?)/);
+  if (problemsetUrl) return { contest_id: Number(problemsetUrl[1]), problem_index: problemsetUrl[2].toUpperCase(), kind: "problemset" };
+  const contestUrl = text.match(/(?:contest|gym)\/(\d+)\/problem\/([A-Za-z]\d?)/);
+  if (contestUrl) return { contest_id: Number(contestUrl[1]), problem_index: contestUrl[2].toUpperCase(), kind: "contest" };
   const compact = text.match(/^(\d{1,6})\s*([A-Za-z]\d?)$/);
-  if (compact) return { contest_id: Number(compact[1]), problem_index: compact[2].toUpperCase() };
+  if (compact) return { contest_id: Number(compact[1]), problem_index: compact[2].toUpperCase(), kind: "key" };
   return null;
 }
 

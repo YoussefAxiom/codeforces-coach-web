@@ -88,3 +88,14 @@ test("starred problem tags never reach the skill profile", () => {
   const profile = buildProfile({ handle: "x" }, [sub(70, "A", 800, ["dp", "*broken"])]);
   assert.deepEqual([...profile.byTag.keys()], ["dp"]);
 });
+
+test("a profile built from saved rows reports attempted equal to solved", () => {
+  // Attempts are not stored, so accuracy would always read 100%; the UI shows solved counts only.
+  const profile = profileFromSolvedRows("x", [
+    { problem_key: "20A", contest_id: 20, problem_index: "A", rating: 900, tags: ["math"] },
+    { problem_key: "21B", contest_id: 21, problem_index: "B", rating: 1400, tags: ["math"] },
+  ]);
+  const stat = profile.byTag.get("math");
+  assert.equal(stat.attempted, stat.solved);
+  assert.equal(stat.unsolved, 0);
+});

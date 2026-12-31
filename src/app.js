@@ -9,7 +9,7 @@ import {
   isValidHandle,
 } from "./cfapi.js";
 import { createStore, parseProblemInput, problemKeyFromInput } from "./store.js";
-import { recommend } from "./recommend.js";
+import { planWithBand } from "./recommend.js";
 import { weakestTags, tagAccuracy } from "./profile.js";
 import { escapeHtml, formatPercent, ratingBand, ratingHistogram, relativeDay } from "./format.js";
 import { createSupabaseAdapter } from "./supadb.js";
@@ -83,7 +83,7 @@ function renderAuth() {
 
 function statsBlock() {
   const profile = state.profile ?? { solvedTotal: 0, targetRating: 900, rating: null };
-  const plan = currentPlan();
+  const plan = state.profile?.handle ? currentPlan().problems : [];
   return `
     <div class="stats">
       <div class="stat"><div class="value">${profile.solvedTotal ?? 0}</div><div class="label">problems solved</div></div>
@@ -112,12 +112,12 @@ function handleBlock() {
 }
 
 function currentPlan() {
-  if (!state.problemset || !state.profile) return [];
-  return recommend(state.problemset, state.profile, { count: 10, autoWiden: true });
+  if (!state.problemset || !state.profile) return { problems: [], band: null, widened: false };
+  return planWithBand(state.problemset, state.profile, { count: 10, autoWiden: true });
 }
 
 function planBlock() {
-  const plan = currentPlan();
+  const { problems: plan, band, widened } = currentPlan();
   if (!state.profile?.handle) {
     return card(
       "Your next problems",
@@ -134,6 +134,13 @@ function planBlock() {
     );
   }
   const weak = new Set(weakestTags(state.profile, 1).slice(0, 6).map((s) => s.tag));
+  const bandLine = band
+    ? `<p class="muted" style="font-size:13px;margin-bottom:6px">
+         Rating band searched: <strong>${band[0]}–${band[1]}</strong>${
+           widened ? " (widened from the default band because too few problems fit)" : ""
+         }
+       </p>`
+    : "";
   const items = plan
     .map((problem) => {
       const why = problem.tags.filter((tag) => weak.has(tag)).slice(0, 3);
@@ -152,7 +159,7 @@ function planBlock() {
         </div>`;
     })
     .join("");
-  return card(`Your next ${plan.length} problems`, items);
+  return card(`Your next ${plan.length} problems`, bandLine + items);
 }
 
 function tagsBlock() {
@@ -165,16 +172,14 @@ function tagsBlock() {
       <tr>
         <td>${escapeHtml(stat.tag)}</td>
         <td class="num">${stat.solved}</td>
-        <td class="num">${stat.attempted}</td>
-        <td class="num">${formatPercent(stat.solved, stat.attempted)}</td>
         <td class="num">${stat.hardestSolved || "—"}</td>
       </tr>`,
     )
     .join("");
   return card(
-    "Skill by tag, weakest first",
+    "Skill by tag, fewest solved first",
     `<table>
-      <thead><tr><th>Tag</th><th class="num">Solved</th><th class="num">Tried</th><th class="num">Accuracy</th><th class="num">Hardest</th></tr></thead>
+      <thead><tr><th>Tag</th><th class="num">Solved</th><th class="num">Hardest solved</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`,
   );
@@ -219,9 +224,12 @@ function solvedBlock() {
       </table>`
     : `<p class="muted">Nothing saved yet. Import your handle, or add a problem by hand below.</p>`;
 
+  const shownNote = state.rows.length > rows.length
+    ? `<p class="muted" style="font-size:13px;margin-bottom:8px">Showing the newest ${rows.length} of ${state.rows.length} saved problems.</p>`
+    : "";
   return card(
     "Your solved problems",
-    `${body}
+    `${shownNote}${body}
      <form id="manual-form" style="margin-top:16px">
        <label for="manual">Add a problem by hand (key like 1920A, or paste its URL)</label>
        <div class="row tight">
@@ -284,9 +292,18 @@ async function loadProblemset() {
     return state.problemset;
   }
   const problems = await fetchProblemset();
-  state.problemset = problems;
-  cache.set(PROBLEMSET_KEY, problems);
-  return problems;
+  // Keep only what the ranking and the tables read: the full payload is 2.3 MB and
+  // localStorage is a shared, small quota.
+  const trimmed = problems.map((problem) => ({
+    contestId: problem.contestId ?? null,
+    index: problem.index ?? "",
+    name: problem.name ?? "",
+    rating: problem.rating ?? 0,
+    tags: Array.isArray(problem.tags) ? problem.tags : [],
+  }));
+  state.problemset = trimmed;
+  cache.set(PROBLEMSET_KEY, trimmed);
+  return trimmed;
 }
 
 async function reloadData() {
@@ -340,7 +357,10 @@ async function doImport() {
     await state.store.saveHandle(handle, { rating: info.rating, maxRating: info.maxRating, rank: info.rank });
     await loadProblemset();
     await reloadData();
-    setNotice("ok", `Imported ${added} new problem${added === 1 ? "" : "s"} for ${handle}. ${rows.length} accepted problems read in total.`);
+    const capNote = submissions.length >= 10000
+      ? " Codeforces returned the newest 10,000 submissions only, so older solves may be missing."
+      : "";
+    setNotice("ok", `Imported ${added} new problem${added === 1 ? "" : "s"} for ${handle}. ${rows.length} accepted problems read in total.${capNote}`);
     state.tab = "plan";
   } catch (error) {
     const message = error instanceof CodeforcesError ? error.message : error.message ?? "Import failed.";
@@ -366,8 +386,26 @@ async function doManualAdd(event) {
     const problem = state.problemset.find(
       (candidate) => String(candidate.contestId) === String(parsed.contest_id) && candidate.index === parsed.problem_index,
     );
-    if (!problem) {
+    if (!problem && parsed.kind === "key") {
       setNotice("error", `Codeforces has no problem ${key}. Check the contest id and the letter.`);
+      render();
+      return;
+    }
+    if (!problem) {
+      // Contest and gym problems are not in the public problemset, so they carry no
+      // rating or tags; they still count as solved.
+      const { added } = await state.store.addRow({
+        problem_key: key,
+        contest_id: parsed.contest_id,
+        problem_index: parsed.problem_index,
+        name: `${parsed.contest_id}${parsed.problem_index}`,
+        rating: null,
+        tags: [],
+        source: "manual",
+        solved_at: new Date().toISOString(),
+      });
+      await reloadData();
+      setNotice(added ? "ok" : "error", added ? `Added ${key} to your solved list.` : `${key} is already saved.`);
       render();
       return;
     }
@@ -449,7 +487,11 @@ async function boot() {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
 
-  state.client.auth.onAuthStateChange((_event, session) => {
+  state.client.auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED") {
+      state.session = session;
+      return;
+    }
     state.session = session;
     if (session) {
       state.store = createStore(createSupabaseAdapter(state.client, session.user.id));

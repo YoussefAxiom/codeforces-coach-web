@@ -49,12 +49,45 @@ test("saving a handle keeps it on the profile row", async () => {
 });
 
 test("manual entry accepts a problem key, a spaced key and a pasted URL", () => {
-  assert.deepEqual(parseProblemInput("1920A"), { contest_id: 1920, problem_index: "A" });
-  assert.deepEqual(parseProblemInput("1920 a"), { contest_id: 1920, problem_index: "A" });
+  assert.deepEqual(parseProblemInput("1920A"), { contest_id: 1920, problem_index: "A", kind: "key" });
+  assert.deepEqual(parseProblemInput("1920 a"), { contest_id: 1920, problem_index: "A", kind: "key" });
   assert.deepEqual(parseProblemInput("https://codeforces.com/problemset/problem/1920/B1"), {
     contest_id: 1920,
     problem_index: "B1",
+    kind: "problemset",
   });
   assert.equal(parseProblemInput("not a problem"), null);
   assert.equal(problemKeyFromInput(parseProblemInput("1920A")), "1920A");
+});
+
+test("contest and gym links are accepted too", () => {
+  assert.deepEqual(parseProblemInput("https://codeforces.com/contest/1902/problem/C"), {
+    contest_id: 1902,
+    problem_index: "C",
+    kind: "contest",
+  });
+  assert.deepEqual(parseProblemInput("https://codeforces.com/gym/104555/problem/B"), {
+    contest_id: 104555,
+    problem_index: "B",
+    kind: "contest",
+  });
+  assert.equal(problemKeyFromInput(parseProblemInput("https://codeforces.com/gym/104555/problem/B")), "104555B");
+});
+
+test("merging two empty lists changes nothing", () => {
+  assert.deepEqual(mergeSolved([], []), { rows: [], added: 0 });
+});
+
+test("manual entry rejects markup and free text", () => {
+  assert.equal(parseProblemInput("<script>alert(1)</script>"), null);
+  assert.equal(parseProblemInput("1920AA"), null);
+  assert.equal(parseProblemInput(""), null);
+});
+
+test("an empty store reports a clean, empty plan", async () => {
+  const store = createStore(createMemoryAdapter());
+  const { rows, profile } = await store.load();
+  assert.equal(rows.length, 0);
+  assert.equal(profile.solvedTotal, 0);
+  assert.equal(profile.targetRating, 900);
 });

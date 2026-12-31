@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildProfile } from "../src/profile.js";
-import { recommend, scoreProblem, problemUrl } from "../src/recommend.js";
+import { recommend, planWithBand, scoreProblem, problemUrl } from "../src/recommend.js";
 
 const solved = (contestId, index, rating, tags) => ({
   verdict: "OK",
@@ -100,4 +100,21 @@ test("broken problems are never recommended", () => {
     { contestId: 961, index: "A", rating: 1200, tags: ["dp"], name: "fine" },
   ];
   assert.deepEqual(recommend(problems, profile).map((r) => r.name), ["fine"]);
+});
+
+test("an empty problemset yields an empty plan instead of throwing", () => {
+  assert.deepEqual(recommend([], baseProfile(), { autoWiden: true }), []);
+});
+
+test("the plan reports the band it searched and whether it widened", () => {
+  const profile = baseProfile();
+  const problems = [{ contestId: 970, index: "A", rating: 1200, tags: ["dp"], name: "in band" }];
+  const normal = planWithBand(problems, profile);
+  assert.deepEqual(normal.band, [1100, 1600]);
+  assert.equal(normal.widened, false);
+
+  const high = buildProfile({ maxRating: 3500 }, [solved(971, "A", 800, ["implementation"])]);
+  const widened = planWithBand([{ contestId: 972, index: "A", rating: 2600, tags: ["dp"], name: "far" }], high, { autoWiden: true });
+  assert.equal(widened.problems.length, 1);
+  assert.equal(widened.widened, true);
 });

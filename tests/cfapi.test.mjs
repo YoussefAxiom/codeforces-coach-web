@@ -68,3 +68,19 @@ test("the cache returns a value inside the TTL and drops it after", () => {
   clock = 9000;
   assert.equal(cache.get("problems", 5000), null);
 });
+
+test("a handle longer than 24 characters is rejected", () => {
+  assert.equal(isValidHandle("a".repeat(24)), true);
+  assert.equal(isValidHandle("a".repeat(25)), false);
+});
+
+test("an empty import maps to no rows", () => {
+  assert.deepEqual(submissionsToRows([]), []);
+});
+
+test("a network failure becomes a readable Codeforces error", async () => {
+  const fetchImpl = async () => {
+    throw new Error("getaddrinfo ENOTFOUND");
+  };
+  await assert.rejects(() => callApi("user.info", { handles: "x" }, { fetchImpl }), /did not answer/);
+});

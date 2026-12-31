@@ -54,15 +54,30 @@ function isBroken(problem) {
 }
 
 export function recommend(problems, profile, options = {}) {
+  return planWithBand(problems, profile, options).problems;
+}
+
+/**
+ * Same as recommend, plus the rating band that was actually searched and whether it
+ * had to be widened. The UI shows the band, so the widening is never silent.
+ */
+export function planWithBand(problems, profile, options = {}) {
   const count = options.count ?? 10;
   const first = options.ratingWindow ?? [-200, 300];
   const windows = options.autoWiden ? [first, ...WIDENING_WINDOWS] : [first];
+  const target = profile.targetRating ?? (profile.maxRating || profile.rating || 800) + 100;
   let plan = [];
+  let used = first;
   for (const window of windows) {
+    used = window;
     plan = recommendOnce(problems, profile, { ...options, count, ratingWindow: window });
     if (plan.length >= count) break;
   }
-  return plan;
+  return {
+    problems: plan,
+    band: [Math.max(800, target + used[0]), target + used[1]],
+    widened: used !== first,
+  };
 }
 
 function recommendOnce(problems, profile, options = {}) {

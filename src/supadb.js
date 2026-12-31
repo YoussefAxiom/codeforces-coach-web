@@ -11,13 +11,22 @@ export function createSupabaseAdapter(client, userId) {
 
   return {
     async listSolved() {
-      const { data, error } = await table("solved_problems")
-        .select("problem_key,contest_id,problem_index,name,rating,tags,source,solved_at")
-        .eq("user_id", userId)
-        .order("solved_at", { ascending: false })
-        .limit(5000);
-      if (error) throw new Error(error.message);
-      return data ?? [];
+      // PostgREST answers at most 1000 rows per request, so page until it runs out.
+      // Without this a large account silently looked like a 1000-problem account.
+      const PAGE = 1000;
+      const rows = [];
+      for (let from = 0; from < 20000; from += PAGE) {
+        const { data, error } = await table("solved_problems")
+          .select("problem_key,contest_id,problem_index,name,rating,tags,source,solved_at")
+          .eq("user_id", userId)
+          .order("solved_at", { ascending: false })
+          .order("problem_key", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw new Error(error.message);
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      return rows;
     },
 
     async upsertSolved(rows) {
@@ -33,8 +42,16 @@ export function createSupabaseAdapter(client, userId) {
         source: row.source ?? "manual",
         solved_at: row.solved_at ?? new Date().toISOString(),
       }));
-      const { error } = await table("solved_problems").upsert(payload, { onConflict: "user_id,problem_key", ignoreDuplicates: true });
-      if (error) throw new Error(error.message);
+      // Large accounts produce thousands of rows; send them in batches so one request
+      // never gets near the API payload limit.
+      const BATCH = 400;
+      for (let start = 0; start < payload.length; start += BATCH) {
+        const { error } = await table("solved_problems").upsert(payload.slice(start, start + BATCH), {
+          onConflict: "user_id,problem_key",
+          ignoreDuplicates: true,
+        });
+        if (error) throw new Error(error.message);
+      }
       return payload.length;
     },
 

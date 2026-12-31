@@ -11,7 +11,7 @@ This is the web version of [codeforces-coach](https://github.com/YoussefAxiom/co
 UI so other people can use it without installing anything.
 
 **Live:** https://youssefaxiom.github.io/codeforces-coach-web/
-**Tests:** `npm test` (Node 20+, no dependencies)
+**Tests:** `npm test` — 47 tests, Node 20+, no dependencies
 
 ## What a user does
 
@@ -27,8 +27,13 @@ UI so other people can use it without installing anything.
   account can read and write only its own rows.
 - **Codeforces public API** called directly from the browser (`api.codeforces.com` sends
   `access-control-allow-origin: *`). No server, no key, no scraping.
-- **The ranking** is the CLI's: per-tag weakness from distinct solved vs attempted problems, rating
-  distance from a target one step above the best solved rating, and a 65/35 blend of the two.
+- **The ranking** is the CLI's: for each candidate problem, how few problems you have solved in its
+  tags (a tag you never touched counts as the biggest gap), how close its rating is to your target,
+  and a 65/35 blend of the two. The target is `max(current rating, best rating, 800) + 100`.
+  If the default band (target −200 to +300) holds fewer than ten unsolved problems, the app widens
+  the band in steps and says on the page which band it actually searched.
+- **What is stored:** solved problems only. The web version does not store failed attempts, so it
+  shows solved counts and the hardest solved rating per tag rather than an accuracy column.
 
 ```
 index.html            app shell
@@ -67,11 +72,12 @@ No build step, so Pages serves the files as they are.
 
 ## Tests
 
-32 unit tests cover profile building (dedupe, per-tag distinct counts, accuracy, hardest solved),
+47 unit tests cover profile building (dedupe, per-tag distinct counts, accuracy, hardest solved),
 ranking (solved problems excluded, rating band, excluded tags, tie-breaking), the API client
-(verdict filtering, field mapping, error handling, cache expiry) and the data layer (merge rules,
-duplicate refusal, manual-entry parsing). They run offline against fixtures; CI runs them on Node 20
-and 22 for every push.
+(verdict filtering, field mapping, error handling, network failures, cache expiry), the data layer
+(merge rules, duplicate refusal, manual-entry parsing, rejection of free text and markup) and the
+display helpers (escaping, rating bands, relative dates, histogram buckets). They run offline against
+fixtures; CI runs them on Node 20 and 22 for every push.
 
 ## Security notes
 
@@ -91,9 +97,14 @@ and 22 for every push.
 ## Limits, stated honestly
 
 - **Import reads public data only.** A private Codeforces profile cannot be imported; use manual entry.
-- **The problemset is ~10 MB.** It is fetched once and cached in the browser for a day; the first plan
-  after a cold cache takes a few seconds on a slow connection.
+- **The problemset is 2.3 MB.** It is fetched once, trimmed to five fields and cached in the browser
+  for a day; the first plan after a cold cache takes a few seconds on a slow connection.
+- **Two caps are real and visible.** The Codeforces API returns at most 10,000 submissions, and the
+  page tells you when it hit that ceiling; the solved table shows the newest 60 rows and says how many
+  are saved in total.
 - **No contests, no editorial links, no submission tracking.** The plan is a suggestion, not a grade.
+- **Gym and contest problems can be added by hand** from their links; they carry no rating or tags
+  because they are not in the public problemset.
 - **The target rating is a heuristic** (best solved rating + 100). A real coach would look at contest
   performance, not only at practice solves.
 - **Free tiers.** Supabase pauses an idle project; GitHub Pages is static and has soft bandwidth limits.
