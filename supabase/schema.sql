@@ -69,3 +69,11 @@ drop policy if exists "solved rows are deletable by their owner" on public.solve
 create policy "solved rows are deletable by their owner"
   on public.solved_problems for delete
   using (auth.uid() = user_id);
+
+-- Table privileges for signed-in users. Supabase's default privileges do not always
+-- reach tables created from the SQL editor, so grant them explicitly: without these
+-- the API answers "permission denied for table" even though the policies are right.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.solved_problems to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

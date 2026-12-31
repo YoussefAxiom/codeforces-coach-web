@@ -10,7 +10,7 @@ This is the web version of [codeforces-coach](https://github.com/YoussefAxiom/co
 (the Python CLI). Same profile and ranking logic, ported to JavaScript, plus accounts, storage and a
 UI so other people can use it without installing anything.
 
-**Live:** <!-- LIVE_URL -->
+**Live:** https://youssefaxiom.github.io/codeforces-coach-web/
 **Tests:** `npm test` (Node 20+, no dependencies)
 
 ## What a user does
@@ -72,6 +72,21 @@ ranking (solved problems excluded, rating band, excluded tags, tie-breaking), th
 (verdict filtering, field mapping, error handling, cache expiry) and the data layer (merge rules,
 duplicate refusal, manual-entry parsing). They run offline against fixtures; CI runs them on Node 20
 and 22 for every push.
+
+## Security notes
+
+- **No runtime dependencies of our own.** The Supabase client is vendored at `vendor/supabase-js.mjs`
+  (build 2.121.0 of `@supabase/supabase-js`, UMD bundle, unmodified) so the page loads no third-party
+  script at runtime. `npm audit` has nothing to report because the project itself has no packages.
+- **The browser key is publishable, not secret.** It can only reach rows that row level security
+  allows for the signed-in user. The `service_role` key is never in the front end.
+- **Input handling.** Handles are validated against `^[A-Za-z0-9_.-]{2,24}$` before any API call,
+  manual entries are parsed into a contest id and an index, and every string rendered into the page is
+  escaped (`escapeHtml`) so a problem name from the API cannot inject markup.
+- **Auth.** Email and password through Supabase Auth; sessions are refreshed by the client and cleared
+  on sign out. Email confirmation is off on this project so friends can start immediately, which is a
+  deliberate v0 trade-off: anyone can register, but nobody can see anyone else's rows.
+- `node scripts/secret-scan.mjs` checks the tree and the git history for credential-shaped strings.
 
 ## Limits, stated honestly
 
