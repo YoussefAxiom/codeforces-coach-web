@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CF Coach — the next Codeforces problems at your level</title>
+    <meta name="description" content="Sign in, import the Codeforces problems you solved, and get a practice plan built from your own submission history." />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#9820;</text></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">CF</span>
+        <span class="brand-name">Coach</span>
+      </div>
+      <div class="topbar-right" id="account-bar" hidden>
+        <span class="muted" id="account-email"></span>
+        <button class="btn btn-ghost" id="sign-out" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main id="app" aria-live="polite">
+      <section class="loading">Loading…</section>
+    </main>
+
+    <footer class="footer">
+      <span>Built on the open Codeforces API. No account on Codeforces is needed to read a public profile.</span>
+      <span id="build-note" class="muted"></span>
+    </footer>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>
